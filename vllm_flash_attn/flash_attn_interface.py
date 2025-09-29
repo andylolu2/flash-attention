@@ -416,6 +416,35 @@ def flash_attn_with_kvcache(
     cache_batch_idx = maybe_contiguous(cache_batch_idx)
     block_table = maybe_contiguous(block_table)
 
+    if fa_version == 3:
+        assert alibi_slopes is None, "Alibi is not supported in FA3"
+        out, softmax_lse, _, _ = torch.ops._vllm_fa3_C.fwd(
+            q, k_cache, v_cache, # q, k, v
+            k, v,                # k_new, v_new
+            None,                # q_v
+            out,
+            None, None,          # cu_seqlens_q, cu_seqlens_k
+            None,                # cu_seqlens_k_new
+            None, cache_seqlens, # seqused_q, seqused_k
+            None, None,          # max_seqlen_q, max_seqlen_k
+            block_table,
+            cache_batch_idx,     # kv_batch_idx
+            None,                # leftpad_k
+            None, None, None,    # rotary_cos, rotary_sin, seqlens_rotary
+            q_descale, k_descale, v_descale,
+            softmax_scale,
+            causal,
+            window_size[0], window_size[1],
+            softcap,
+            rotary_interleaved,  # rotary_interleaved
+            scheduler_metadata,
+            num_splits,          # num_splits
+            None,                # pack_gqa
+            0,                   # sm_margin
+            s_aux,               # s_aux
+        )
+        return (out, softmax_lse) if return_softmax_lse else out
+
     if s_aux is not None:
         raise NotImplementedError("FA2 does not support s_aux")
     if scheduler_metadata is not None and q_descale is not None \
